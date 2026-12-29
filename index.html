@@ -68,5 +68,5 @@ $("kb").appendChild(d)});
 document.addEventListener("keydown",e=>{const k=e.key.toLowerCase();if(k==="enter"){e.preventDefault();press(k)}else if(k==="backspace")press("back");else if(/^[a-z]$/.test(k))press(k)});
 $("new").onclick=()=>{if(s.done||!s.g.length||confirm("Give up this word?"))fresh()};
 s=load("fh");if(s&&s.a){draw();say(s.done?end()+tally():"")}else fresh();
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+if("serviceWorker" in navigator&&navigator.onLine)navigator.serviceWorker.getRegistration().then(r=>{if(!r)navigator.serviceWorker.register("sw.js")});
 </script></body></html>
