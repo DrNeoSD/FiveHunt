@@ -15,6 +15,7 @@ h1{font-size:24px}button{font:inherit;border:0;color:inherit;cursor:pointer}
 #grid{flex:1;display:grid;grid-template-rows:repeat(6,1fr);gap:6px;min-height:0;aspect-ratio:5/6;max-width:100%;margin-bottom:10px}
 .row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;min-height:0}
 .t{border:2px solid #3d5a6c;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:clamp(18px,4.5dvh,32px);font-weight:700;text-transform:uppercase}
+.t.edit{cursor:pointer}.t.sel{border-color:#f4efe6;border-width:4px}
 .hit{background:#0f9d8a;border-color:#0f9d8a}.near{background:#e8743b;border-color:#e8743b}.miss{background:#4a5560;border-color:#4a5560}
 #kb{width:100%;max-width:480px}
 .k{display:flex;gap:4px;justify-content:center;margin-top:6px}
@@ -27,11 +28,12 @@ h1{font-size:24px}button{font:inherit;border:0;color:inherit;cursor:pointer}
 <script src="words.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let s,cur="";
+let s,cur=["","","","",""],sel=null;
+function clearRow(){cur=["","","","",""];sel=null}
 function load(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
 function save(){try{localStorage.setItem("fh",JSON.stringify(s))}catch(e){}}
 let stats=load("fhStats")||{p:0,w:0,streak:0};
-function fresh(){s={a:ANSWERS[Math.random()*ANSWERS.length|0],g:[],done:false};cur="";save();draw();say("Guess the 5-letter word. Green = right spot, orange = wrong spot.")}
+function fresh(){s={a:ANSWERS[Math.random()*ANSWERS.length|0],g:[],done:false};clearRow();save();draw();say("Guess the 5-letter word. Teal = right spot, orange = wrong spot.")}
 function score(g,a){const r=Array(5).fill("miss"),left={};
 for(let i=0;i<5;i++)if(g[i]===a[i])r[i]="hit";else left[a[i]]=(left[a[i]]||0)+1;
 for(let i=0;i<5;i++)if(r[i]!=="hit"&&left[g[i]]>0){r[i]="near";left[g[i]]--}
@@ -43,22 +45,27 @@ function draw(){
 const rank={miss:1,near:2,hit:3},keys={};
 $("grid").innerHTML="";
 for(let r=0;r<6;r++){const row=document.createElement("div");row.className="row";
-const w=s.g[r]||(r===s.g.length&&!s.done?cur:""),sc=s.g[r]?score(w,s.a):null;
+const w=s.g[r]||(r===s.g.length&&!s.done?cur:""),live=r===s.g.length&&!s.done,sc=s.g[r]?score(w,s.a):null;
 for(let i=0;i<5;i++){const t=document.createElement("div");t.className="t "+(sc?sc[i]:"");t.textContent=w[i]||"";row.appendChild(t);
+if(live){t.className="t edit"+(sel===i?" sel":"");t.onclick=()=>{sel=sel===i?null:i;draw()}}
 if(sc&&rank[sc[i]]>(rank[keys[w[i]]]||0))keys[w[i]]=sc[i]}
 $("grid").appendChild(row)}
 document.querySelectorAll("#kb button[data-k]").forEach(b=>{if(b.dataset.k.length===1)b.className=keys[b.dataset.k]||""})}
+function record(won){s.done=true;stats.p++;if(won){stats.w++;stats.streak++}else stats.streak=0;
+try{localStorage.setItem("fhStats",JSON.stringify(stats))}catch(e){}}
 function press(k){
 if(s.done)return;
-if(k==="back")cur=cur.slice(0,-1);
+if(k==="back"){
+if(sel!==null&&cur[sel])cur[sel]="";
+else{sel=null;for(let i=4;i>=0;i--)if(cur[i]){cur[i]="";break}}}
 else if(k==="enter"){
-if(cur.length<5)return say("Not enough letters");
-if(!ALLOWED.has(cur))return say("Not in the word list");
-s.g.push(cur);const won=cur===s.a;cur="";say("");
-if(won||s.g.length===6){s.done=true;stats.p++;if(won){stats.w++;stats.streak++}else stats.streak=0;
-try{localStorage.setItem("fhStats",JSON.stringify(stats))}catch(e){}say(end()+tally())}
+const word=cur.join("");
+if(word.length<5)return say("Not enough letters");
+if(!ALLOWED.has(word))return say("Not in the word list");
+s.g.push(word);const won=word===s.a;clearRow();say("");
+if(won||s.g.length===6){record(won);say(end()+tally())}
 save()}
-else if(cur.length<5){cur+=k;say("")}
+else{const i=sel!==null?sel:cur.indexOf("");if(i<0)return;cur[i]=k;sel=null;say("")}
 draw()}
 ["qwertyuiop","asdfghjkl","*zxcvbnm<"].forEach(line=>{const d=document.createElement("div");d.className="k";
 for(const c of line){const k=c==="*"?"enter":c==="<"?"back":c,b=document.createElement("button");
@@ -66,7 +73,9 @@ b.dataset.k=k;b.textContent=k==="back"?"⌫":k;if(k.length>1)b.className="wide";
 if(k.length>1)b.dataset.k=k,b.dataset.fn=1;d.appendChild(b)}
 $("kb").appendChild(d)});
 document.addEventListener("keydown",e=>{const k=e.key.toLowerCase();if(k==="enter"){e.preventDefault();press(k)}else if(k==="backspace")press("back");else if(/^[a-z]$/.test(k))press(k)});
-$("new").onclick=()=>{if(s.done||!s.g.length||confirm("Give up this word?"))fresh()};
+$("new").onclick=()=>{
+if(!s.done&&s.g.length){if(!confirm("Give up this word? It counts as a loss."))return;const lost=s.a.toUpperCase();record(false);fresh();say("The word was "+lost+tally())}
+else fresh()};
 s=load("fh");if(s&&s.a){draw();say(s.done?end()+tally():"")}else fresh();
 if("serviceWorker" in navigator&&navigator.onLine)navigator.serviceWorker.getRegistration().then(r=>{if(!r)navigator.serviceWorker.register("sw.js")});
 </script></body></html>
